@@ -5,40 +5,59 @@ import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
 import com.velocitypowered.api.plugin.Plugin;
+import com.velocitypowered.api.plugin.annotation.DataDirectory;
 import com.velocitypowered.api.proxy.ProxyServer;
-import lombok.Getter;
 import org.slf4j.Logger;
+import tech.nicecraftz.common.BuildConstants;
+import tech.nicecraftz.common.CommandAllowlist;
+
+import java.io.IOException;
+import java.nio.file.Path;
 
 @Plugin(
         id = "grimbridge",
         name = "GrimBridge",
-        version = "1.1",
+        version = BuildConstants.VERSION,
+        description = "Runs Grim punishment commands sent by backend servers.",
         authors = {"nicecraftz"}
 )
-@Getter
-public class GrimBridge {
-    private final Logger logger;
+public final class GrimBridge {
     private final ProxyServer proxyServer;
-    private final VelocityMessager velocityMessager;
+    private final Logger logger;
+    private final Path dataDirectory;
+    private boolean channelRegistered;
 
     @Inject
-    public GrimBridge(Logger logger, ProxyServer proxyServer) {
-        this.logger = logger;
+    public GrimBridge(ProxyServer proxyServer, Logger logger, @DataDirectory Path dataDirectory) {
         this.proxyServer = proxyServer;
-        velocityMessager = new VelocityMessager(this);
+        this.logger = logger;
+        this.dataDirectory = dataDirectory;
     }
 
     @Subscribe
     public void onProxyInitialization(ProxyInitializeEvent event) {
-        velocityMessager.register();
-        // Thanks to Kezz on the PaperMC who remembered me to put a listener else shit doesn't run for sure.
-        proxyServer.getEventManager().register(this, velocityMessager);
-        logger.info("GrimBridge has been enabled successfully!");
+        CommandAllowlist allowlist;
+        try {
+            allowlist = CommandAllowlist.load(dataDirectory);
+        } catch (IOException e) {
+            logger.error("Couldn't load {}, GrimBridge won't accept commands.", CommandAllowlist.FILE_NAME, e);
+            return;
+        }
+        if (allowlist.allowsEverything()) {
+            logger.warn("{} allows every command: any backend server can run any proxy console command.", CommandAllowlist.FILE_NAME);
+        } else {
+            logger.info("Loaded {} allowed command(s) from {}.", allowlist.size(), CommandAllowlist.FILE_NAME);
+        }
+
+        proxyServer.getChannelRegistrar().register(VelocityMessageListener.CHANNEL);
+        channelRegistered = true;
+        proxyServer.getEventManager().register(this, new VelocityMessageListener(proxyServer, logger, allowlist));
     }
 
     @Subscribe
-    public void onProxyShutdown(ProxyShutdownEvent proxyShutdownEvent) {
-        velocityMessager.unregister();
-        logger.info("GrimBridge has been disabled successfully!");
+    public void onProxyShutdown(ProxyShutdownEvent event) {
+        if (channelRegistered) {
+            proxyServer.getChannelRegistrar().unregister(VelocityMessageListener.CHANNEL);
+        }
     }
 }
