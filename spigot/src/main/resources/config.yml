@@ -1,0 +1,9 @@
+# Grim punishment commands that start with this prefix are not run on this server.
+# The prefix is removed and the rest of the command is sent to the proxy and run there as console.
+# Example in Grim's punishments.yml:  - "10:0 proxy:ban %player% cheating"
+prefix: "proxy:"
+
+# If Grim fires the same proxy command for the same player again within this many seconds,
+# the repeat is ignored. Different commands (for example a kick and then a ban) are always sent.
+# Set to 0 to send every command.
+duplicate-window-seconds: 10
